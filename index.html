@@ -1,0 +1,607 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Tes IQ — 30 Soal Acak</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#101018; --surface:#1a1b28; --surface2:#20223333;
+    --line:#2c2e42; --text:#EDEDF4; --muted:#8C8CA8;
+    --amber:#E8B04B; --teal:#4FD1C5; --rose:#E8636F; --indigo:#7C8CF8;
+  }
+  html,body{background:var(--bg); color:var(--text); font-family:'IBM Plex Sans',sans-serif;}
+  .font-display{font-family:'Space Grotesk',sans-serif;}
+  .font-mono{font-family:'IBM Plex Mono',monospace;}
+  .card{background:var(--surface); border:1px solid var(--line);}
+  .btn-primary{background:var(--amber); color:#1a1406;}
+  .btn-primary:hover{background:#f2c168;}
+  .btn-ghost{border:1px solid var(--line); color:var(--text);}
+  .btn-ghost:hover{border-color:var(--amber); color:var(--amber);}
+  .dot{width:8px;height:8px;border-radius:9999px;background:var(--line);}
+  .dot.done{background:var(--teal);}
+  .dot.current{background:var(--amber); transform:scale(1.4);}
+  .opt{border:1px solid var(--line); background:#161726; transition:all .15s ease;}
+  .opt:hover{border-color:var(--indigo); background:#1b1d33;}
+  .opt.selected{border-color:var(--amber); background:#2a2312; box-shadow:0 0 0 1px var(--amber) inset;}
+  .opt.correct{border-color:var(--teal); background:#132b28;}
+  .opt.wrong{border-color:var(--rose); background:#2b1519;}
+  .fade-in{animation:fadeIn .35s ease both;}
+  @keyframes fadeIn{from{opacity:0; transform:translateY(6px)} to{opacity:1; transform:translateY(0)}}
+  ::-webkit-scrollbar{width:8px;} ::-webkit-scrollbar-thumb{background:var(--line); border-radius:8px;}
+  .needle{transform-origin:100px 100px; transition:transform 1.1s cubic-bezier(.22,1,.36,1);}
+</style>
+</head>
+<body class="min-h-screen">
+<div id="app" class="max-w-2xl mx-auto min-h-screen flex flex-col px-5 py-8"></div>
+
+<script>
+/* =========================================================================
+   BANK SOAL — 200 soal, 5 kategori x 40 soal
+   Kategori: series (deret angka), verbal (analogi), logic (logika),
+             math (aritmatika), spatial (pola visual)
+   ========================================================================= */
+
+let QID = 0;
+function nextId(){ return QID++; }
+
+function shuffleOptions(correctAns, options){
+  // options: array containing correctAns once, others distractors
+  const arr = options.slice();
+  for(let i=arr.length-1;i>0;i--){
+    const j = Math.floor(seededRandomFor(arr.length+i+correctAns.toString().length)*(i+1));
+    [arr[i],arr[j]]=[arr[j],arr[i]];
+  }
+  return { options: arr, answer: arr.indexOf(correctAns) };
+}
+
+// deterministic-ish pseudo random so the bank is stable across reloads
+let _seed = 42;
+function seededRandomFor(n){
+  _seed = (_seed * 9301 + 49297 + n) % 233280;
+  return _seed / 233280;
+}
+
+/* ---------- 1) DERET ANGKA (Number Series) — 40, level dewasa/TPA ---------- */
+function makeSeriesQ(terms){
+  const shown = terms.slice(0,5);
+  const ans = Math.round(terms[5]);
+  const diffLast = shown[4]-shown[3];
+  const cand = new Set();
+  [diffLast, -diffLast, Math.round(diffLast/2)||2, (shown[4]-shown[2]), -1, 1, Math.round(ans*0.1)||3].forEach(d=>{
+    const v = Math.round(ans + (d===0?2:d));
+    if(v!==ans) cand.add(v);
+  });
+  let distractors = Array.from(cand).slice(0,3);
+  while(distractors.length<3){ const v = ans + (distractors.length+2)*3; if(!distractors.includes(v) && v!==ans) distractors.push(v); }
+  const {options, answer} = shuffleOptions(ans, [ans, ...distractors.slice(0,3)]);
+  return { id: nextId(), category:'series', question:`Lanjutkan deret berikut: ${shown.join(', ')}, ___?`, options: options.map(String), answer };
+}
+function buildSeries(){
+  const items = [];
+  // Tipe 1: kuadratik term(n)=a*n^2+b*n+c (8)
+  [[1,1,0],[2,0,1],[1,3,-2],[3,-1,4],[2,2,-1],[1,-2,5],[2,3,1],[3,1,-3]].forEach(([a,b,c])=>{
+    const terms = [1,2,3,4,5,6].map(n=>a*n*n+b*n+c);
+    items.push(makeSeriesQ(terms));
+  });
+  // Tipe 2: geometri + konstanta term(n+1)=term(n)*r+k (8)
+  [[2,1,2],[2,-1,3],[3,1,1],[2,2,1],[3,-2,4],[2,3,1],[3,2,2],[2,-3,10]].forEach(([r,k,start])=>{
+    let terms=[start];
+    for(let i=1;i<6;i++) terms.push(terms[i-1]*r+k);
+    items.push(makeSeriesQ(terms));
+  });
+  // Tipe 3: zig-zag, gantian tambah lalu kali (8)
+  [[3,2,2],[4,2,1],[2,3,3],[5,2,1],[1,3,2],[2,2,4],[3,3,1],[4,3,2]].forEach(([add,mult,start])=>{
+    let terms=[start]; let cur=start; let addTurn=true;
+    for(let i=1;i<6;i++){ cur = addTurn? cur+add : cur*mult; terms.push(cur); addTurn=!addTurn; }
+    items.push(makeSeriesQ(terms));
+  });
+  // Tipe 4: tribonacci (jumlah 3 suku sebelumnya) (8)
+  [[1,1,2],[2,1,3],[1,2,3],[2,2,1],[1,1,1],[3,1,2],[1,3,2],[2,1,1]].forEach(([s1,s2,s3])=>{
+    let terms=[s1,s2,s3];
+    for(let i=3;i<6;i++) terms.push(terms[i-1]+terms[i-2]+terms[i-3]);
+    items.push(makeSeriesQ(terms));
+  });
+  // Tipe 5: dua deret aritmetika berselang-seling (8)
+  [[2,3,10,-2],[5,4,1,3],[3,5,20,-3],[1,2,15,-1],[4,6,2,4],[10,-2,1,2],[6,3,30,-4],[2,4,50,-5]].forEach(([s1,d1,s2,d2])=>{
+    let terms=[];
+    for(let i=0;i<6;i++){ if(i%2===0) terms.push(s1+d1*(i/2)); else terms.push(s2+d2*((i-1)/2)); }
+    items.push(makeSeriesQ(terms));
+  });
+  return items;
+}
+
+/* ---------- 2) ANALOGI VERBAL — 40 ---------- */
+function buildVerbal(){
+  const raw = [
+    ['Kikir','Boros','Pengecut','Pemberani',['Kaya','Sombong','Rendah hati']],
+    ['Vonis','Hakim','Diagnosis','Dokter',['Resep','Pasien','Rumah sakit']],
+    ['Oasis','Gurun','Pulau','Lautan',['Gunung','Kota','Sungai']],
+    ['Argumen','Debat','Bukti','Persidangan',['Dakwaan','Saksi','Vonis']],
+    ['Amnesia','Ingatan','Buta','Penglihatan',['Tuli','Bisu','Lumpuh']],
+    ['Simfoni','Komposer','Novel','Penulis',['Penerbit','Editor','Pembaca']],
+    ['Larva','Serangga','Embrio','Manusia',['Janin','Bayi','Anak']],
+    ['Inflasi','Harga Naik','Deflasi','Harga Turun',['Harga Stabil','Resesi','Krisis']],
+    ['Preseden','Hukum','Data','Statistik',['Opini','Fakta','Argumen']],
+    ['Otokrasi','Satu Penguasa','Demokrasi','Kedaulatan Rakyat',['Oligarki','Monarki','Anarki']],
+    ['Fosil','Purba','Artefak','Kuno',['Modern','Baru','Antik palsu']],
+    ['Elang','Terbang Tinggi','Paus','Menyelam Dalam',['Berenang Cepat','Hidup di Darat','Bertelur']],
+    ['Introvert','Menyendiri','Ekstrovert','Bersosialisasi',['Pemalu','Pendiam','Penyendiri']],
+    ['Prematur','Kelahiran','Kedaluwarsa','Makanan',['Basi','Segar','Mentah']],
+    ['Katalis','Mempercepat Reaksi','Rem','Memperlambat Laju',['Mesin','Bahan Bakar','Roda']],
+    ['Metafora','Kiasan','Fakta','Kebenaran Objektif',['Opini','Ilusi','Cerita']],
+    ['Litigasi','Pengadilan','Negosiasi','Meja Perundingan',['Mediasi','Konflik','Sengketa']],
+    ['Enzim','Mempercepat Pencernaan','Vaksin','Mencegah Penyakit',['Mengobati Luka','Menyembuhkan Demam','Menambah Darah']],
+    ['Kompas','Navigasi Laut','GPS','Navigasi Digital',['Peta Kertas','Teleskop','Radar Cuaca']],
+    ['Rezim','Pemerintahan','Dinasti','Kerajaan',['Republik','Parlemen','Konstitusi']],
+    ['Simbiosis','Kerja Sama Biologis','Kolaborasi','Kerja Sama Manusia',['Kompetisi','Konflik','Isolasi']],
+    ['Antitesis','Berlawanan Makna','Sinonim','Sama Makna',['Homonim','Metafora','Akronim']],
+    ['Prognosis','Ramalan Medis','Prediksi','Ramalan Umum',['Diagnosis','Riwayat','Terapi']],
+    ['Nostalgia','Rindu Masa Lalu','Utopia','Idealkan Masa Depan',['Distopia','Fantasi','Mimpi Buruk']],
+    ['Devaluasi','Nilai Mata Uang Turun','Depresiasi','Nilai Aset Turun',['Apresiasi Nilai','Inflasi Harga','Investasi Naik']],
+    ['Plagiarisme','Karya Tulis','Pemalsuan','Dokumen',['Pencurian','Penipuan Umum','Pembajakan Fisik']],
+    ['Retorika','Seni Berbicara','Kaligrafi','Seni Menulis Indah',['Sastra','Pidato','Tata Bahasa']],
+    ['Amputasi','Anggota Tubuh','Sensor','Konten Media',['Publikasi','Distribusi','Produksi']],
+    ['Empati','Merasakan Perasaan Orang Lain','Simpati','Peduli pada Orang Lain',['Antipati','Apati','Toleransi']],
+    ['Kudeta','Rebut Kekuasaan Paksa','Pemilu','Rebut Kekuasaan Sah',['Referendum','Demonstrasi','Reformasi']],
+    ['Introspeksi','Refleksi Diri','Observasi','Pengamatan Luar',['Meditasi','Evaluasi','Persepsi']],
+    ['Boikot','Menolak Membeli','Mogok Kerja','Menolak Bekerja',['Demonstrasi','Unjuk Rasa','Petisi']],
+    ['Aksioma','Kebenaran Tanpa Bukti','Hipotesis','Dugaan Perlu Diuji',['Teori Teruji','Fakta Empiris','Data Statistik']],
+    ['Kronis','Penyakit Jangka Panjang','Akut','Penyakit Mendadak Parah',['Ringan','Menular','Bawaan']],
+    ['Otonomi','Mengatur Diri Sendiri','Kedaulatan','Mengatur Negara Sendiri',['Federasi','Desentralisasi','Sentralisasi']],
+    ['Nepotisme','Mengutamakan Keluarga','Favoritisme','Mengutamakan Kesukaan',['Objektivitas','Meritokrasi','Diskriminasi Acak']],
+    ['Skeptis','Mudah Meragukan','Naif','Mudah Percaya',['Optimis','Pesimis','Realistis']],
+    ['Ironi','Berkata Berlawanan Makna','Sarkasme','Menyindir Secara Tajam',['Satire Ringan','Metafora','Hiperbola']],
+    ['Aliansi','Kerja Sama Antarnegara','Kartel','Kerja Sama Antarperusahaan',['Konglomerat','Federasi','Koperasi']],
+    ['Stagnasi','Tidak Berkembang','Resesi','Ekonomi Menurun',['Inflasi','Pertumbuhan','Deflasi']]
+  ];
+  return raw.map(([a,b,c,d,distractors])=>{
+    const {options, answer} = shuffleOptions(d, [d, ...distractors]);
+    return {
+      id: nextId(), category:'verbal',
+      question: `${a} : ${b} = ${c} : ___?`,
+      options, answer
+    };
+  });
+}
+
+/* ---------- 3) LOGIKA — 40 ---------- */
+function buildLogic(){
+  const quantifier = [
+    ['Semua investor cerdas berinvestasi jangka panjang. Sebagian investor tidak berinvestasi jangka panjang. Kesimpulan yang valid?','Sebagian investor bukan investor cerdas',['Semua investor cerdas','Tidak ada investor yang cerdas','Semua investor berinvestasi jangka panjang']],
+    ['Semua yang lulus seleksi administrasi mengikuti tes kompetensi. Budi tidak mengikuti tes kompetensi. Kesimpulan?','Budi tidak lulus seleksi administrasi',['Budi lulus seleksi administrasi','Budi mengikuti jalur tes lain','Tidak dapat disimpulkan']],
+    ['Tidak ada karyawan tetap yang menerima honorarium harian. Sebagian pegawai baru menerima honorarium harian. Kesimpulan?','Sebagian pegawai baru bukan karyawan tetap',['Semua pegawai baru karyawan tetap','Semua karyawan tetap adalah pegawai baru','Tidak dapat disimpulkan']],
+    ['Semua auditor independen tidak memihak klien. Sebagian akuntan adalah auditor independen. Kesimpulan?','Sebagian akuntan tidak memihak klien',['Semua akuntan tidak memihak klien','Semua auditor adalah akuntan','Tidak ada akuntan yang independen']],
+    ['Jika suatu proyek disetujui, anggaran dicairkan. Anggaran tidak dicairkan. Kesimpulan yang pasti benar?','Proyek tidak disetujui',['Proyek disetujui','Anggaran akan dicairkan nanti','Tidak dapat disimpulkan']],
+    ['Semua peserta yang mendaftar sebelum batas waktu mendapat nomor urut. Rina mendapat nomor urut. Apakah pasti Rina mendaftar sebelum batas waktu?','Tidak pasti, bisa lewat jalur lain',['Ya, pasti','Rina pasti terlambat','Rina bukan peserta']],
+    ['Sebagian manajer proyek bersertifikat PMP. Semua yang bersertifikat PMP mengikuti pelatihan lanjutan. Kesimpulan valid?','Sebagian manajer proyek mengikuti pelatihan lanjutan',['Semua manajer proyek bersertifikat PMP','Semua yang ikut pelatihan lanjutan adalah manajer proyek','Tidak ada manajer yang ikut pelatihan']],
+    ['Tidak ada laporan yang telat diverifikasi tanpa sanksi. Laporan A tidak dikenai sanksi. Kesimpulan?','Laporan A tidak telat diverifikasi',['Laporan A telat diverifikasi','Laporan A pasti benar isinya','Tidak dapat disimpulkan']],
+    ['Semua kontrak yang sah memiliki tanda tangan kedua pihak. Dokumen ini tidak memiliki tanda tangan kedua pihak. Kesimpulan?','Dokumen ini bukan kontrak yang sah',['Dokumen ini kontrak yang sah','Dokumen akan ditandatangani nanti','Tidak dapat disimpulkan']],
+    ['Sebagian nasabah premium mendapat cashback. Semua yang mendapat cashback adalah member aktif. Kesimpulan valid?','Sebagian nasabah premium adalah member aktif',['Semua nasabah premium adalah member aktif','Semua member aktif adalah nasabah premium','Tidak ada nasabah premium yang aktif']],
+  ];
+  const quantQs = quantifier.map(([q,ans,distractors])=>{
+    const {options, answer} = shuffleOptions(ans, [ans, ...distractors]);
+    return { id: nextId(), category:'logic', question:q, options, answer };
+  });
+
+  const ranking = [
+    ['Lima pelari A, B, C, D, E finis berurutan. A finis pertama. E finis tepat setelah A. B finis setelah E tapi sebelum D. C finis paling akhir. Urutan finis dari awal ke akhir?','A, E, B, D, C',['A, B, E, D, C','E, A, B, D, C','A, E, D, B, C']],
+    ['Kotak Merah lebih berat dari Biru. Kotak Hijau lebih ringan dari Biru tapi lebih berat dari Kuning. Urutan dari paling berat ke paling ringan?','Merah, Biru, Hijau, Kuning',['Biru, Merah, Hijau, Kuning','Merah, Hijau, Biru, Kuning','Kuning, Hijau, Biru, Merah']],
+    ['Andi duduk di sebelah kanan Budi. Citra duduk di sebelah kiri Budi. Dedi duduk di sebelah kanan Andi. Siapa yang duduk paling kanan?','Dedi',['Andi','Budi','Citra']],
+    ['Kota P lebih dekat ke ibu kota daripada Q. Kota R lebih jauh dari Q tapi lebih dekat dari S. Urutan dari yang terdekat?','P, Q, R, S',['Q, P, R, S','P, Q, S, R','S, R, Q, P']],
+    ['Nilai Fajar lebih tinggi dari Gilang. Nilai Gilang lebih tinggi dari Hana. Nilai Hana sama dengan Indra. Nilai Indra lebih tinggi dari Joko. Siapa nilainya terendah?','Joko',['Hana','Indra','Gilang']],
+    ['Waktu tempuh Amir lebih cepat dari Bayu tapi lebih lambat dari Candra. Dodi paling lambat. Siapa yang tercepat?','Candra',['Amir','Bayu','Dodi']],
+    ['Rak A punya buku lebih sedikit dari rak B. Rak C punya buku paling banyak. Jika rak B punya 40 buku, berapa jumlah buku maksimum di rak A yang tetap konsisten?','39',['40','41','25']],
+    ['Dalam antrean, Wati tepat di depan Yanto. Yanto berada dua posisi di depan Zaki. Jika Wati di posisi ke-3, di posisi berapa Zaki?','6',['5','7','4']],
+    ['Gedung K lebih tinggi dari L. Gedung M lebih rendah dari L. Gedung N paling tinggi. Urutan dari yang tertinggi?','N, K, L, M',['K, N, L, M','N, L, K, M','K, L, N, M']],
+    ['Tim Alpha selesai lebih cepat dari Tim Beta. Tim Gamma selesai paling lambat di antara ketiganya. Jika Tim Beta butuh 12 hari, berapa kemungkinan minimum hari yang dibutuhkan Tim Gamma?','Lebih dari 12 hari',['9 hari','12 hari','Kurang dari 9 hari']],
+  ];
+  const rankQs = ranking.map(([q,ans,distractors])=>{
+    const {options, answer} = shuffleOptions(ans, [ans, ...distractors]);
+    return { id: nextId(), category:'logic', question:q, options, answer };
+  });
+
+  const conditional = [
+    ['Jika perusahaan untung, karyawan mendapat bonus. Perusahaan ini untung tahun ini. Kesimpulan yang PASTI benar?','Karyawan mendapat bonus',['Karyawan tidak dapat bonus','Perusahaan akan rugi tahun depan','Tidak dapat disimpulkan']],
+    ['Jika perusahaan untung, karyawan mendapat bonus. Karyawan mendapat bonus tahun ini. Apakah pasti perusahaan untung?','Tidak pasti, bisa ada sebab lain',['Ya, pasti untung','Perusahaan pasti rugi','Bonus pasti dari investor']],
+    ['Jika perusahaan untung, karyawan mendapat bonus. Perusahaan ini tidak untung. Apakah pasti karyawan tidak dapat bonus?','Tidak pasti, bisa ada sumber bonus lain',['Ya, pasti tidak dapat bonus','Karyawan pasti dipecat','Tidak dapat disimpulkan sama sekali']],
+    ['Semua yang lolos tahap 1 masuk tahap 2. Semua yang masuk tahap 2 diwawancarai. Rudi tidak diwawancarai. Kesimpulan?','Rudi tidak lolos tahap 1',['Rudi lolos tahap 1 tapi menolak wawancara','Rudi masuk tahap 2','Tidak dapat disimpulkan']],
+    ['Setiap kali harga BBM naik, tarif angkutan umum ikut naik dalam sebulan. Tarif angkutan umum naik bulan ini. Apakah pasti harga BBM naik bulan lalu?','Tidak pasti, bisa ada penyebab lain',['Ya, pasti','BBM pasti turun','Tidak dapat disimpulkan sama sekali']],
+    ['Jika target penjualan tercapai, tim mendapat insentif. Tim tidak mendapat insentif. Kesimpulan yang pasti benar?','Target penjualan tidak tercapai',['Target penjualan tercapai','Insentif ditunda','Tidak dapat disimpulkan']],
+    ['Semua produk bersertifikat SNI lolos uji kualitas. Produk X lolos uji kualitas. Apakah pasti produk X bersertifikat SNI?','Tidak pasti',['Ya, pasti','Produk X pasti palsu','Produk X pasti impor']],
+    ['Jika sistem mengalami overload, notifikasi otomatis terkirim. Notifikasi otomatis tidak terkirim. Kesimpulan?','Sistem tidak mengalami overload',['Sistem mengalami overload','Notifikasi rusak permanen','Tidak dapat disimpulkan']],
+    ['Semua kandidat yang menang pemilu mendapat suara mayoritas. Kandidat Z tidak mendapat suara mayoritas. Kesimpulan?','Kandidat Z tidak menang pemilu',['Kandidat Z menang pemilu','Pemilu ditunda','Tidak dapat disimpulkan']],
+    ['Jika curah hujan tinggi, debit sungai naik. Debit sungai naik. Apakah pasti curah hujan tinggi?','Tidak pasti, bisa karena sebab lain',['Ya, pasti tinggi','Curah hujan pasti rendah','Tidak dapat disimpulkan sama sekali']],
+  ];
+  const condQs = conditional.map(([q,ans,distractors])=>{
+    const {options, answer} = shuffleOptions(ans, [ans, ...distractors]);
+    return { id: nextId(), category:'logic', question:q, options, answer };
+  });
+
+  const analytical = [
+    ['Sebuah kode mengikuti pola A=1, B=2, C=3, dst. Jika angka-angka pada kata "BAD" dijumlahkan, berapa hasilnya?','7',['6','8','9']],
+    ['Ali adalah anak Budi. Budi adalah saudara laki-laki Citra. Apa hubungan Citra dengan Ali?','Bibi/paman (saudara dari orang tua)',['Ibu/ayah Ali','Kakak Ali','Sepupu Ali']],
+    ['Jika 3 mesin memproduksi 3 barang dalam 3 menit, berapa menit dibutuhkan 100 mesin untuk memproduksi 100 barang?','3 menit',['100 menit','33 menit','10 menit']],
+    ['Dalam sebuah keluarga, setiap anak laki-laki punya jumlah saudara perempuan sama dengan jumlah saudara laki-lakinya. Setiap anak perempuan punya saudara perempuan setengah dari jumlah saudara laki-lakinya. Berapa jumlah anak laki-laki dan perempuan?','4 laki-laki, 3 perempuan',['3 laki-laki, 4 perempuan','3 laki-laki, 3 perempuan','4 laki-laki, 4 perempuan']],
+    ['Ada pernyataan: "Semua yang saya katakan adalah bohong." Jika pernyataan ini dianggap benar, apa yang terjadi?','Pernyataan itu menjadi kontradiktif (paradoks)',['Pernyataan itu pasti benar sepenuhnya','Pernyataan itu tidak relevan','Pernyataan itu pasti salah total tanpa masalah logis']],
+    ['X, Y, Z masing-masing selalu jujur atau selalu bohong. X berkata "Y pembohong". Y berkata "Z pembohong". Z berkata "X dan Y berdua pembohong". Siapa yang jujur?','Hanya Y yang jujur',['Hanya X yang jujur','Hanya Z yang jujur','Semua jujur']],
+    ['Dalam antrean, dihitung dari depan Tono berada di posisi ke-8. Dihitung dari belakang ia posisi ke-5. Berapa total orang dalam antrean?','12',['13','11','10']],
+    ['Sebuah persegi dibagi 9 bagian sama besar (3x3). Jika 3 bagian pada diagonal diwarnai hitam, berapa persen area yang TIDAK diwarnai?','≈67%',['33%','50%','75%']],
+    ['Jika hari ini Rabu, hari apa 100 hari dari sekarang?','Jumat',['Kamis','Sabtu','Senin']],
+    ['Sebuah kata sandi terdiri dari 4 digit tanpa pengulangan angka (0-9). Berapa banyak kemungkinan kombinasi?','5040',['10000','3024','720']],
+  ];
+  const anaQs = analytical.map(([q,ans,distractors])=>{
+    const {options, answer} = shuffleOptions(ans, [ans, ...distractors]);
+    return { id: nextId(), category:'logic', question:q, options, answer };
+  });
+
+  return [...quantQs, ...rankQs, ...condQs, ...anaQs];
+}
+
+/* ---------- 4) MATEMATIKA (Word Problems) — 40 ---------- */
+function buildMath(){
+  const qs = [];
+  const rp = v => 'Rp'+Math.round(v).toLocaleString('id-ID');
+  // Template 1: diskon bertingkat (x5)
+  [[500000,20,10],[750000,15,5],[1000000,25,10],[300000,10,10],[2000000,30,5]].forEach(([harga,d1,d2])=>{
+    const akhir = harga*(1-d1/100)*(1-d2/100);
+    qs.push(mkMath(`Sebuah barang berharga ${rp(harga)} mendapat diskon ${d1}%, lalu dari harga tersebut mendapat diskon tambahan ${d2}%. Berapa harga akhirnya?`, akhir, '', rp));
+  });
+  // Template 2: bunga majemuk 2 tahun (x5)
+  [[1000000,10],[2000000,5],[500000,8],[1500000,12],[4000000,6]].forEach(([pokok,r])=>{
+    const total = pokok*Math.pow(1+r/100,2);
+    qs.push(mkMath(`Uang ${rp(pokok)} ditabung dengan bunga majemuk ${r}% per tahun. Berapa nilainya setelah 2 tahun?`, total, '', rp));
+  });
+  // Template 3: kecepatan rata-rata pergi-pulang (harmonic mean, x5)
+  [[40,60],[30,60],[80,120],[50,150],[60,90]].forEach(([v1,v2])=>{
+    const avg = 2*v1*v2/(v1+v2);
+    qs.push(mkMath(`Seseorang menempuh jarak yang sama saat pergi dengan kecepatan ${v1} km/jam dan saat pulang dengan kecepatan ${v2} km/jam. Berapa kecepatan rata-rata untuk keseluruhan perjalanan?`, avg, ' km/jam'));
+  });
+  // Template 4: campuran larutan (x5)
+  [[2,10,3,20],[4,5,6,15],[1,0,4,25],[5,12,5,28],[3,30,7,10]].forEach(([v1,c1,v2,c2])=>{
+    const campuran = (v1*c1+v2*c2)/(v1+v2);
+    qs.push(mkMath(`${v1} liter larutan berkonsentrasi ${c1}% dicampur dengan ${v2} liter larutan berkonsentrasi ${c2}%. Berapa konsentrasi campurannya?`, campuran, '%'));
+  });
+  // Template 5: kerja gabungan 3 pekerja (x5)
+  [[6,8,12],[4,6,12],[10,15,30],[8,8,8],[5,10,20]].forEach(([a,b,c])=>{
+    const gab = 1/(1/a+1/b+1/c);
+    qs.push(mkMath(`Pekerjaan dapat diselesaikan sendirian oleh A dalam ${a} hari, B dalam ${b} hari, dan C dalam ${c} hari. Jika bekerja bersama, berapa hari (bulatkan ke bilangan bulat terdekat) diperlukan?`, Math.round(gab), ' hari'));
+  });
+  // Template 6: untung setelah markup + pajak (x5)
+  [[100000,20,10],[200000,15,11],[50000,30,10],[500000,10,11],[80000,25,5]].forEach(([modal,markup,pajak])=>{
+    const hargaJual = modal*(1+markup/100);
+    const hargaFinal = hargaJual*(1+pajak/100);
+    const untung = hargaFinal-modal;
+    qs.push(mkMath(`Modal sebuah barang ${rp(modal)}. Pedagang menaikkan harga ${markup}% lalu menambahkan pajak ${pajak}% dari harga jual. Berapa keuntungan bersih pedagang?`, untung, '', rp));
+  });
+  // Template 7: umur dengan pergeseran waktu (x5)
+  [[12,5,3],[15,3,2],[20,4,2],[10,2,4],[18,6,2]].forEach(([budiNow,tahunLalu,kali])=>{
+    const budiPast = budiNow-tahunLalu;
+    const aniPast = kali*budiPast;
+    const aniNow = aniPast+tahunLalu;
+    qs.push(mkMath(`${tahunLalu} tahun lalu, umur Ani adalah ${kali} kali umur Budi saat itu. Jika umur Budi sekarang ${budiNow} tahun, berapa umur Ani sekarang?`, aniNow, ' tahun'));
+  });
+  // Template 8: persentase berturut naik-turun (x5)
+  [[1000,10,10],[2000,20,10],[5000,15,15],[800,25,20],[1500,30,10]].forEach(([awal,naik,turun])=>{
+    const akhir = awal*(1+naik/100)*(1-turun/100);
+    qs.push(mkMath(`Jumlah penduduk suatu daerah mula-mula ${awal} jiwa. Tahun pertama naik ${naik}%, tahun kedua turun ${turun}% dari jumlah tahun pertama. Berapa jumlah penduduk akhirnya?`, akhir, ' jiwa'));
+  });
+  return qs;
+}
+function mkMath(question, ans, suffix='', fmt=null){
+  const formatter = fmt || (v => (Number.isInteger(v)?v:Math.round(v*100)/100) + suffix);
+  const deltas = [1, -1, 2, -2].map(d=>{
+    const scale = Math.max(1, Math.round(Math.abs(ans)*0.08));
+    return Math.round(ans + d*scale);
+  });
+  const uniq = Array.from(new Set(deltas.filter(v=>v!==ans)));
+  while(uniq.length<3) uniq.push(ans + uniq.length + 3);
+  const distractors = uniq.slice(0,3).map(formatter);
+  const correctStr = formatter(ans);
+  const {options, answer} = shuffleOptions(correctStr, [correctStr, ...distractors]);
+  return { id: nextId(), category:'math', question, options, answer };
+}
+
+/* ---------- 5) POLA / SPASIAL — 40, level dewasa (matriks 3x3 & progresi kombinasi) ---------- */
+function buildSpatial(){
+  const items = [];
+  // Bagian A: matriks 3x3, dua atribut berputar dengan aturan berbeda (mirip Raven's Matrices) — 20 soal
+  const setsA = [['🔺','🔵','⬛'],['⭐','💠','🔶'],['●','■','▲'],['♠','♥','♦'],['🌙','☀️','☁️'],['🔷','🔻','🔹'],['🟢','🟡','🔴'],['◆','○','□']];
+  const setsB = [['①','②','③'],['Ⅰ','Ⅱ','Ⅲ'],['A','B','C'],['x','y','z'],['↑','→','↓'],['a','b','c'],['1','2','3'],['α','β','γ']];
+  for(let k=0;k<20;k++){
+    const A = setsA[k%setsA.length];
+    const B = setsB[k%setsB.length];
+    const shiftA = 1 + (k%2), shiftB = 1 + ((k+1)%2);
+    const cell = (i,j)=> A[(i*shiftA+j)%3] + B[(i*shiftB+j*2)%3];
+    const grid = [[cell(0,0),cell(0,1),cell(0,2)],[cell(1,0),cell(1,1),cell(1,2)],[cell(2,0),cell(2,1),'?']];
+    const answer = cell(2,2);
+    const gridText = grid.map(r=>r.join('   ')).join('\n');
+    const allCombos = new Set();
+    for(let i=0;i<3;i++) for(let j=0;j<3;j++){ if(!(i===2&&j===2)) allCombos.add(cell(i,j)); }
+    let distractors = Array.from(allCombos).filter(v=>v!==answer).slice(0,3);
+    while(distractors.length<3){ const v = A[distractors.length%3]+B[(distractors.length+1)%3]; if(v!==answer && !distractors.includes(v)) distractors.push(v); }
+    const {options, answer:ansIdx} = shuffleOptions(answer, [answer, ...distractors.slice(0,3)]);
+    items.push({ id:nextId(), category:'spatial', matrix:true,
+      question:`Lengkapi matriks berikut (baris & kolom mengikuti dua aturan sekaligus):\n\n${gridText}\n\nNilai yang tepat untuk "?" adalah:`,
+      options, answer: ansIdx });
+  }
+  // Bagian B: progresi jumlah simbol dengan langkah tidak konstan-tunggal — 20 soal
+  const symbols = ['★','●','▲','■','◆'];
+  for(let k=0;k<20;k++){
+    const sym = symbols[k%symbols.length];
+    const startCount = 1+(k%3);
+    const step = 1+(k%2);
+    const counts = [startCount, startCount+step, startCount+step*2, startCount+step*3];
+    const seq = counts.map(c=>sym.repeat(c));
+    const nextCount = startCount+step*4;
+    const answer = sym.repeat(nextCount);
+    const distractors = [sym.repeat(Math.max(1,nextCount-1)), sym.repeat(nextCount+1), sym.repeat(Math.max(1,nextCount-step))];
+    const {options, answer:ansIdx} = shuffleOptions(answer, [answer, ...distractors]);
+    items.push({ id:nextId(), category:'spatial',
+      question:`Lanjutkan pola jumlah simbol berikut: ${seq.join('   ')}   ___ ?`,
+      options, answer: ansIdx });
+  }
+  return items;
+}
+
+const BANK = [...buildSeries(), ...buildVerbal(), ...buildLogic(), ...buildMath(), ...buildSpatial()];
+const CATS = {
+  series: {label:'Deret Angka', color:'#4FD1C5'},
+  verbal: {label:'Analogi Verbal', color:'#E8B04B'},
+  logic: {label:'Logika', color:'#7C8CF8'},
+  math: {label:'Matematika', color:'#E8636F'},
+  spatial: {label:'Pola Visual', color:'#B084F5'},
+};
+
+/* =========================================================================
+   APP STATE & LOGIC
+   ========================================================================= */
+let state = { screen:'start', questions:[], current:0, answers:[], startTime:null, timerId:null, timeLeft:60, timedOut:[] };
+const TIME_PER_QUESTION = 60;
+
+function clearQuizTimer(){
+  if(state.timerId){ clearInterval(state.timerId); state.timerId=null; }
+}
+function startQuizTimer(){
+  clearQuizTimer();
+  state.timeLeft = TIME_PER_QUESTION;
+  const startedAt = Date.now();
+  state.timerId = setInterval(()=>{
+    const elapsed = Math.floor((Date.now()-startedAt)/1000);
+    state.timeLeft = Math.max(0, TIME_PER_QUESTION - elapsed);
+    const el = document.getElementById('timeLeftDisplay');
+    const bar = document.getElementById('timeLeftBar');
+    if(el) el.textContent = state.timeLeft + 's';
+    if(bar) bar.style.width = (state.timeLeft/TIME_PER_QUESTION*100) + '%';
+    if(el){
+      el.style.color = state.timeLeft<=10 ? 'var(--rose)' : (state.timeLeft<=25 ? 'var(--amber)' : 'var(--teal)');
+    }
+    if(state.timeLeft<=0){
+      clearQuizTimer();
+      if(!state.timedOut.includes(state.current)) state.timedOut.push(state.current);
+      goNext(true);
+    }
+  }, 250);
+}
+
+function pickTestQuestions(){
+  const perCat = 6; // 6 x 5 kategori = 30 soal
+  let selected = [];
+  Object.keys(CATS).forEach(cat=>{
+    const pool = BANK.filter(q=>q.category===cat).slice();
+    for(let i=pool.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [pool[i],pool[j]]=[pool[j],pool[i]]; }
+    selected = selected.concat(pool.slice(0,perCat));
+  });
+  for(let i=selected.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [selected[i],selected[j]]=[selected[j],selected[i]]; }
+  return selected;
+}
+
+function startTest(){
+  state.questions = pickTestQuestions();
+  state.current = 0;
+  state.answers = new Array(state.questions.length).fill(null);
+  state.timedOut = [];
+  state.startTime = Date.now();
+  state.screen = 'quiz';
+  render();
+}
+
+function selectAnswer(idx){
+  state.answers[state.current] = idx;
+  render();
+}
+
+function goNext(fromTimeout){
+  clearQuizTimer();
+  if(state.current < state.questions.length-1){ state.current++; render(); }
+  else { state.screen='result'; render(); }
+}
+function goPrev(){
+  clearQuizTimer();
+  if(state.current>0){ state.current--; render(); }
+}
+
+function computeResults(){
+  const total = state.questions.length;
+  let correct = 0;
+  const catStats = {}; Object.keys(CATS).forEach(c=>catStats[c]={correct:0,total:0});
+  state.questions.forEach((q,i)=>{
+    catStats[q.category].total++;
+    if(state.answers[i]===q.answer){ correct++; catStats[q.category].correct++; }
+  });
+  const iq = Math.max(60, Math.min(145, Math.round(100 + (correct - total/2) * (30/total))));
+  return { correct, total, catStats, iq };
+}
+
+function classify(iq){
+  if(iq>=130) return {label:'Sangat Superior', desc:'Kemampuan penalaran jauh di atas rata-rata populasi.'};
+  if(iq>=120) return {label:'Superior', desc:'Kemampuan penalaran di atas rata-rata.'};
+  if(iq>=110) return {label:'Di Atas Rata-rata', desc:'Sedikit lebih tinggi dari rata-rata populasi.'};
+  if(iq>=90) return {label:'Rata-rata', desc:'Berada di kisaran rata-rata populasi umum.'};
+  if(iq>=80) return {label:'Di Bawah Rata-rata', desc:'Sedikit di bawah rata-rata populasi.'};
+  if(iq>=70) return {label:'Batas Rendah', desc:'Di bawah rata-rata; latihan bertahap dapat membantu.'};
+  return {label:'Perlu Perhatian', desc:'Jauh di bawah rata-rata pada tes ini.'};
+}
+
+/* =========================================================================
+   RENDER
+   ========================================================================= */
+function render(){
+  const app = document.getElementById('app');
+  if(state.screen==='start') app.innerHTML = renderStart();
+  else if(state.screen==='quiz') app.innerHTML = renderQuiz();
+  else app.innerHTML = renderResult();
+  attachHandlers();
+  if(state.screen==='result') animateGauge();
+}
+
+function renderStart(){
+  return `
+  <div class="flex-1 flex flex-col justify-center fade-in">
+    <div class="mb-8">
+      <p class="font-mono text-xs tracking-widest text-[var(--amber)] mb-3">BANK SOAL · 200 ITEM · 5 KATEGORI</p>
+      <h1 class="font-display text-4xl font-700 leading-tight mb-4">Tes Estimasi<br/>Kemampuan Kognitif</h1>
+      <p class="text-[var(--muted)] leading-relaxed">Setiap sesi mengambil <span class="text-[var(--text)] font-medium">30 soal acak</span> dari bank 200 soal — 6 soal dari tiap kategori: deret angka, analogi verbal, logika, matematika, dan pola visual.</p>
+    </div>
+    <div class="card rounded-2xl p-5 mb-6 space-y-3">
+      ${Object.entries(CATS).map(([k,v])=>`
+        <div class="flex items-center justify-between text-sm">
+          <div class="flex items-center gap-3">
+            <span class="w-2.5 h-2.5 rounded-full" style="background:${v.color}"></span>
+            <span>${v.label}</span>
+          </div>
+          <span class="font-mono text-[var(--muted)]">6 soal</span>
+        </div>`).join('')}
+    </div>
+    <button id="btnStart" class="btn-primary font-display font-600 rounded-xl py-4 text-center hover:scale-[1.01] transition-transform">Mulai Tes (30 Soal)</button>
+    <p class="text-xs text-[var(--muted)] mt-4 leading-relaxed">Catatan: ini adalah alat estimasi informal untuk latihan, bukan tes psikometri klinis yang tervalidasi. Untuk hasil resmi, konsultasikan psikolog berlisensi.</p>
+  </div>`;
+}
+
+function renderQuiz(){
+  const q = state.questions[state.current];
+  const total = state.questions.length;
+  const answered = state.answers[state.current];
+  const cat = CATS[q.category];
+  const dots = state.questions.map((_,i)=>{
+    let cls='dot'; if(i===state.current) cls+=' current'; else if(state.answers[i]!==null) cls+=' done';
+    return `<span class="${cls}"></span>`;
+  }).join('');
+
+  return `
+  <div class="flex-1 flex flex-col fade-in">
+    <div class="flex items-center justify-between mb-2">
+      <span class="font-mono text-xs text-[var(--muted)]">SOAL ${state.current+1} / ${total}</span>
+      <span class="font-mono text-xs px-2 py-1 rounded-md" style="color:${cat.color}; border:1px solid ${cat.color}55">${cat.label}</span>
+    </div>
+    <div class="flex flex-wrap gap-1.5 mb-6">${dots}</div>
+
+    <div class="card rounded-2xl p-6 mb-5 flex-1">
+      <p class="${q.matrix?'font-mono text-base':'font-display text-lg'} leading-relaxed mb-6 whitespace-pre-line">${q.question}</p>
+      <div class="space-y-2.5">
+        ${q.options.map((opt,i)=>`
+          <button data-idx="${i}" class="opt-btn opt w-full text-left rounded-xl px-4 py-3 text-sm ${answered===i?'selected':''}">
+            <span class="font-mono text-[var(--muted)] mr-2">${String.fromCharCode(65+i)}</span>${opt}
+          </button>`).join('')}
+      </div>
+    </div>
+
+    <div class="flex gap-3">
+      <button id="btnPrev" class="btn-ghost rounded-xl px-5 py-3 font-medium ${state.current===0?'opacity-40 pointer-events-none':''}">Kembali</button>
+      <button id="btnNext" class="btn-primary flex-1 rounded-xl px-5 py-3 font-display font-600 ${answered===null?'opacity-40 pointer-events-none':''}">${state.current===total-1?'Selesai & Lihat Hasil':'Selanjutnya'}</button>
+    </div>
+  </div>`;
+}
+
+function renderResult(){
+  const {correct, total, catStats, iq} = computeResults();
+  const cls = classify(iq);
+  const pct = Math.round(correct/total*100);
+  // gauge: semicircle -90deg to 90deg, IQ range 55-145
+  const clampedIq = Math.max(55, Math.min(145, iq));
+  const angle = -90 + ((clampedIq-55)/(145-55))*180;
+
+  return `
+  <div class="flex-1 flex flex-col fade-in">
+    <p class="font-mono text-xs tracking-widest text-[var(--amber)] mb-2 text-center">HASIL ESTIMASI</p>
+    <h2 class="font-display text-2xl font-700 text-center mb-6">${cls.label}</h2>
+
+    <div class="card rounded-2xl p-6 mb-5 flex flex-col items-center">
+      <svg width="220" height="130" viewBox="0 0 200 110">
+        <path d="M 10 100 A 90 90 0 0 1 190 100" fill="none" stroke="#2c2e42" stroke-width="14" stroke-linecap="round"/>
+        <path d="M 10 100 A 90 90 0 0 1 190 100" fill="none" stroke="url(#grad)" stroke-width="14" stroke-linecap="round" stroke-dasharray="283" stroke-dashoffset="0" opacity="0.9"/>
+        <defs>
+          <linearGradient id="grad" x1="0%" y1="0%" x2="100%" y2="0%">
+            <stop offset="0%" stop-color="#E8636F"/>
+            <stop offset="50%" stop-color="#E8B04B"/>
+            <stop offset="100%" stop-color="#4FD1C5"/>
+          </linearGradient>
+        </defs>
+        <line id="needle" class="needle" x1="100" y1="100" x2="100" y2="25" stroke="#EDEDF4" stroke-width="3" stroke-linecap="round" style="transform:rotate(-90deg)"/>
+        <circle cx="100" cy="100" r="6" fill="#EDEDF4"/>
+      </svg>
+      <div class="font-display text-5xl font-700 -mt-2" style="color:var(--amber)">${iq}</div>
+      <p class="text-xs text-[var(--muted)] font-mono mt-1">SKOR IQ ESTIMASI</p>
+      <p class="text-sm text-[var(--muted)] text-center mt-3 max-w-xs">${cls.desc}</p>
+    </div>
+
+    <div class="card rounded-2xl p-6 mb-5">
+      <div class="flex justify-between items-baseline mb-4">
+        <span class="font-display font-600">Jawaban Benar</span>
+        <span class="font-mono text-lg">${correct}/${total} <span class="text-[var(--muted)] text-sm">(${pct}%)</span></span>
+      </div>
+      <div class="space-y-3">
+        ${Object.entries(catStats).map(([k,v])=>{
+          const p = Math.round(v.correct/v.total*100);
+          return `
+          <div>
+            <div class="flex justify-between text-xs mb-1">
+              <span style="color:${CATS[k].color}">${CATS[k].label}</span>
+              <span class="font-mono text-[var(--muted)]">${v.correct}/${v.total}</span>
+            </div>
+            <div class="h-1.5 rounded-full bg-[var(--line)] overflow-hidden">
+              <div class="h-full rounded-full" style="width:${p}%; background:${CATS[k].color}"></div>
+            </div>
+          </div>`;
+        }).join('')}
+      </div>
+    </div>
+
+    <div class="card rounded-2xl p-5 mb-6">
+      <p class="text-xs text-[var(--muted)] leading-relaxed">Skor ini dihitung dari proporsi jawaban benar pada 30 soal acak dan dipetakan ke skala mirip-IQ (rata-rata populasi = 100, SD ≈ 15) sebagai <span class="text-[var(--text)]">perkiraan kasar</span>, bukan hasil tes psikometri baku. Bank soal, jumlah sampel, dan kondisi tes tidak terstandardisasi secara klinis.</p>
+    </div>
+
+    <button id="btnRetry" class="btn-ghost rounded-xl px-5 py-3 font-medium text-center">Ambil 30 Soal Acak Lainnya</button>
+  </div>`;
+}
+
+function animateGauge(){
+  const {iq} = computeResults();
+  const clampedIq = Math.max(55, Math.min(145, iq));
+  const angle = -90 + ((clampedIq-55)/(145-55))*180;
+  const needle = document.getElementById('needle');
+  if(needle){ requestAnimationFrame(()=>{ needle.style.transform = `rotate(${angle}deg)`; }); }
+}
+
+function attachHandlers(){
+  const btnStart = document.getElementById('btnStart');
+  if(btnStart) btnStart.onclick = startTest;
+
+  document.querySelectorAll('.opt-btn').forEach(btn=>{
+    btn.onclick = ()=> selectAnswer(parseInt(btn.dataset.idx));
+  });
+  const btnNext = document.getElementById('btnNext');
+  if(btnNext) btnNext.onclick = goNext;
+  const btnPrev = document.getElementById('btnPrev');
+  if(btnPrev) btnPrev.onclick = goPrev;
+  const btnRetry = document.getElementById('btnRetry');
+  if(btnRetry) btnRetry.onclick = ()=>{ state.screen='start'; render(); };
+}
+
+render();
+</script>
+</body>
+</html>
